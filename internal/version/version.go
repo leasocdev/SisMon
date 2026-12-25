@@ -2,5 +2,5 @@
 package version
 
 // Version is overridden at build time:
-// -ldflags "-X sismon/internal/version.Version=1.7.1"
-var Version = "1.7.1-dev"
+// -ldflags "-X sismon/internal/version.Version=1.8.0"
+var Version = "1.8.0-dev"
