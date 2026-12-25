@@ -6,10 +6,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
 
+	"sismon/internal/apperr"
 	"sismon/internal/auth"
 	"sismon/internal/domain"
 	"sismon/internal/settings"
@@ -108,22 +110,79 @@ func TestBackupSecondaryFailureIsWarning(t *testing.T) {
 	}
 }
 
-func TestRotate(t *testing.T) {
+func TestRotateKeepsNewestOfEachAutomaticKind(t *testing.T) {
 	now := time.Date(2026, 11, 9, 3, 0, 0, 0, time.UTC)
-	var all []BackupInfo
-	for i := 0; i < 400; i++ {
-		ts := now.AddDate(0, 0, -i)
-		all = append(all, BackupInfo{Name: "a" + ts.Format("20060102"), Kind: "auto", Created: ts.UnixMilli()})
+	at := func(name, kind string, days int) BackupInfo {
+		return BackupInfo{Name: name, Kind: kind, Created: now.AddDate(0, 0, days).UnixMilli()}
 	}
-	all = append(all, BackupInfo{Name: "m1", Kind: "manual", Created: now.AddDate(-2, 0, 0).UnixMilli()}, BackupInfo{Name: "m2", Kind: "manual"})
-	remove := Rotate(all, now)
-	removed := map[string]bool{}
-	for _, r := range remove {
-		removed[r.Name] = true
+	all := []BackupInfo{at("a0", "auto", 0), at("a1", "auto", -1), at("a40", "auto", -40),
+		at("m1", "manual", -700), at("m2", "manual", -1),
+		at("p1", "pre-migrate", -10), at("p2", "pre-migrate", -60), at("r1", "pre-restore", -5), at("r2", "pre-restore", -6)}
+	var got []string
+	for _, r := range Rotate(all, now) {
+		got = append(got, r.Name)
 	}
-	kept := len(all) - len(remove)
-	if removed["m1"] || removed["m2"] || removed[all[0].Name] || kept > 23+2 || kept < 15 {
-		t.Fatalf("kept %d", kept)
+	sort.Strings(got)
+	if strings.Join(got, ",") != "a1,a40,p2,r2" {
+		t.Fatalf("removed %v", got)
+	}
+}
+
+// A file dated in the future (the clock was wrong once) must not push out
+// every backup created afterwards.
+func TestRotateFutureDatedDoesNotWin(t *testing.T) {
+	now := time.Date(2026, 11, 9, 3, 0, 0, 0, time.UTC)
+	fresh := BackupInfo{Name: "fresh", Kind: "auto", Created: now.Add(time.Minute).UnixMilli()}
+	future := BackupInfo{Name: "future", Kind: "auto", Created: now.AddDate(3, 0, 0).UnixMilli()}
+	got := Rotate([]BackupInfo{future, fresh}, now)
+	if len(got) != 1 || got[0].Name != "future" {
+		t.Fatalf("removed %+v", got)
+	}
+	if got := Rotate([]BackupInfo{future}, now); len(got) != 0 {
+		t.Fatalf("the only backup was removed: %+v", got)
+	}
+}
+
+func TestBackupDelete(t *testing.T) {
+	st, dir := setup(t)
+	s := settings.Defaults()
+	s.BackupSecondaryDir = filepath.Join(dir, "second")
+	b := NewBackupService(st, dir, settings.NewHolder(s))
+	info, err := b.Create(context.Background(), "manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, warning, err := b.Delete(info.Name)
+	if err != nil || warning != "" || got.Name != info.Name || got.SizeBytes == 0 {
+		t.Fatalf("%+v %q %v", got, warning, err)
+	}
+	for _, d := range []string{b.Dir, s.BackupSecondaryDir} {
+		if _, err := os.Stat(filepath.Join(d, info.Name)); !os.IsNotExist(err) {
+			t.Fatalf("still in %s: %v", d, err)
+		}
+	}
+	var e *apperr.Error
+	if _, _, err := b.Delete(info.Name); !errors.As(err, &e) || e.Status != 404 {
+		t.Fatalf("second delete: %v", err)
+	}
+	for _, name := range []string{"../sismon.db", `..\sismon.db`, "sismon.db", ""} {
+		if _, _, err := b.Delete(name); !errors.As(err, &e) || e.Status != 400 {
+			t.Fatalf("%q: %v", name, err)
+		}
+	}
+}
+
+// The copy was never made (share offline at the time): deleting still works.
+func TestBackupDeleteWithoutSecondaryCopy(t *testing.T) {
+	st, dir := setup(t)
+	s := settings.Defaults()
+	s.BackupSecondaryDir = filepath.Join(dir, "missing")
+	info, err := NewBackupService(st, dir, settings.NewHolder(settings.Defaults())).Create(context.Background(), "manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, warning, err := NewBackupService(st, dir, settings.NewHolder(s)).Delete(info.Name); err != nil || warning != "" {
+		t.Fatalf("%q %v", warning, err)
 	}
 }
 
@@ -176,6 +235,72 @@ func TestRetentionOnlyAggregated(t *testing.T) {
 	}
 }
 
+// Only whole hours are deleted, so statistics never count an hour twice.
+func TestRetentionDeletesWholeHours(t *testing.T) {
+	st, _ := setup(t)
+	ctx := context.Background()
+	now := time.Date(2026, 11, 20, 4, 30, 0, 0, time.UTC)
+	edge := now.Add(-SamplesRetention).Truncate(time.Hour) // 04:00, 14 days ago
+	for _, ts := range []time.Time{edge.Add(-time.Minute), edge.Add(time.Minute), edge.Add(40 * time.Minute)} {
+		st.DB.Exec(`INSERT INTO samples(device_id,ts,ok,latency_us,loss_pct) VALUES(1,?,1,1000,0)`, ts.UnixMilli())
+	}
+	AggregateHour(ctx, st, edge.Add(-time.Hour))
+	AggregateHour(ctx, st, edge)
+	if n, err := Retention(ctx, st, now, SamplesRetention); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if SamplesRetention != 14*24*time.Hour {
+		t.Fatal(SamplesRetention)
+	}
+}
+
+// Retention works in batches and over several devices.
+func TestRetentionThenCompactShrinksFile(t *testing.T) {
+	st, _ := setup(t)
+	ctx := context.Background()
+	now := time.Date(2026, 11, 20, 4, 0, 0, 0, time.UTC)
+	tx, _ := st.DB.Begin()
+	for d := 1; d <= 3; d++ {
+		for i := 0; i < 30*1440; i++ {
+			tx.Exec(`INSERT INTO samples(device_id,ts,ok,latency_us,loss_pct) VALUES(?,?,1,12345,0)`, d, now.Add(-time.Duration(i+1)*time.Minute).UnixMilli())
+		}
+	}
+	tx.Exec(`INSERT INTO samples_hourly SELECT device_id, ts-ts%3600000, COUNT(*), SUM(ok), AVG(latency_us)/1000.0, MIN(latency_us)/1000.0, MAX(latency_us)/1000.0, AVG(loss_pct) FROM samples GROUP BY 1,2`)
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if done, err := Compact(ctx, st); err != nil || done {
+		t.Fatalf("compacted a full database: %v %v", done, err)
+	}
+	Optimize(ctx, st)
+	size := func() int64 {
+		fi, err := os.Stat(st.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fi.Size()
+	}
+	before := size()
+	n, err := Retention(ctx, st, now, SamplesRetention)
+	if err != nil || n != 3*16*1440 {
+		t.Fatal(n, err)
+	}
+	if done, err := Compact(ctx, st); err != nil || !done {
+		t.Fatalf("not compacted: %v %v", done, err)
+	}
+	if err := Optimize(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	if after := size(); after > before*6/10 {
+		t.Fatalf("%d → %d bytes", before, after)
+	}
+	var left int
+	st.DB.QueryRow(`SELECT COUNT(*) FROM samples`).Scan(&left)
+	if left != 3*14*1440 {
+		t.Fatal(left)
+	}
+}
+
 func TestRunnerBackupRetryAfterFailure(t *testing.T) {
 	st, dir := setup(t)
 	set := settings.NewHolder(settings.Defaults())
@@ -223,7 +348,7 @@ func TestRotateAllIncludesSecondary(t *testing.T) {
 	}
 	for _, d := range []string{b.Dir, s.BackupSecondaryDir} {
 		entries, _ := os.ReadDir(d)
-		if len(entries) > 23 || len(entries) < 7 {
+		if len(entries) != 1 || entries[0].Name() != "sismon-20261109-030000-auto.db" {
 			t.Fatalf("%s: %d files after rotation", d, len(entries))
 		}
 	}

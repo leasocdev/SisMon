@@ -16,6 +16,7 @@ const AUDIT: Record<string, string> = {
   settings: 'Setări modificate',
   identity: 'Identitate modificată',
   backup: 'Backup manual',
+  delete_backup: 'Backup șters',
   save_location: 'Locație salvată',
   archive_location: 'Locație arhivată',
   delete_location: 'Locație ștearsă definitiv',

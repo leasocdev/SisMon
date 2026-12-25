@@ -118,9 +118,10 @@ Porniți SisMon cu `--trusted-proxy <IP-ul proxy-ului>`. Fără această opțiun
 
 ## 5. Backup și restaurare
 
-- **Automat:** zilnic, după ora configurată (implicit 03:00, ora Chișinăului), în `DIR/backups/`. Se păstrează 7 backup-uri zilnice, 4 săptămânale și 12 lunare. Backup-urile manuale și cele dinaintea migrărilor/restaurărilor nu se șterg automat.
-- **Copie suplimentară:** setați „Director backup secundar” în Setări, de exemplu un disc de rețea.
+- **Automat:** zilnic, după ora configurată (implicit 03:00, ora Chișinăului), în `DIR/backups/`. Se păstrează doar ultimul: cel vechi se șterge după ce noul backup a fost creat și verificat. La fel, din cele făcute înaintea migrărilor și a restaurărilor rămâne câte unul, cel mai nou. Backup-urile manuale nu se șterg automat. Dacă aveți nevoie de o stare mai veche de o zi, creați un backup manual sau copiați fișierul în altă parte.
+- **Copie suplimentară:** setați „Director backup secundar” în Setări, de exemplu un disc de rețea. Se aplică aceeași regulă de păstrare. Fiecare server SisMon trebuie să aibă propriul director secundar, altfel își șterg reciproc copiile.
 - **Manual:** din Administrare → Backup-uri, sau `sismon backup` (cu serviciul oprit).
+- **Ștergere:** Administrare → Backup-uri → **Șterge**. Se șterge și copia din directorul secundar; operația apare în jurnal și nu poate fi anulată.
 - Backup-urile nu conțin sesiunile de autentificare.
 
 Restaurare:
@@ -155,10 +156,12 @@ La prima pornire după actualizare, migrațiile bazei rulează automat, după un
 | Date | Păstrare |
 |---|---|
 | Stări (intervale), incidente, audit | nelimitat (cu excepția locațiilor șterse definitiv, vezi secțiunea 18) |
-| Măsurători brute (fiecare verificare) | 90 de zile |
+| Măsurători brute (fiecare verificare) | 14 zile |
 | Agregate orare de latență/pierderi | nelimitat |
 
-La aproximativ 60 de echipamente, baza crește cu sub 300 MB pe an.
+Baza ocupă aproximativ 0,4 MB pentru fiecare echipament (la o verificare pe minut), plus circa 0,04 MB pe lună de echipament pentru agregatele orare. Graficele de latență ale perioadelor mai vechi de 14 zile folosesc agregatele orare; disponibilitatea, căderile și incidentele nu sunt afectate.
+
+Întreținerea rulează zilnic, după ora 04:00 (sau la pornire, dacă ora a trecut). Când cel puțin un sfert din fișierul bazei este spațiu liber, îl compactează; pentru aceasta este nevoie temporar de spațiu liber pe disc de aproximativ două ori mărimea bazei.
 
 ## 10. API
 
@@ -172,7 +175,7 @@ Toate datele au format JSON. Timpii sunt în milisecunde Unix, iar duratele în 
 | `GET /api/admin/locations/archived` (locațiile arhivate), `DELETE /api/admin/locations/{id}` (arhivare), `DELETE /api/admin/locations/{id}/permanent` (ștergere definitivă) | sesiune de administrator (+ `X-CSRF-Token` pentru modificări) |
 | `GET /api/export/csv`, `/api/export/xlsx`, `/api/export/pdf`, `GET /branding/logo` | public (LAN) |
 | `POST /api/admin/import/preview`, `/api/admin/import/apply` (multipart, câmpul `file`), `POST/DELETE /api/admin/identity/logo`, `GET /api/admin/export/locations.csv`, `locations.xlsx` | sesiune (+ `X-CSRF-Token` pentru modificări) |
-| `/api/admin/locations[/{id}]`, `devices/test`, `settings`, `identity`, `audit`, `diagnostic`, `backups[/{name}]`, `password` | sesiune de administrator + `X-CSRF-Token` pentru modificări |
+| `/api/admin/locations[/{id}]`, `devices/test`, `settings`, `identity`, `audit`, `diagnostic`, `backups[/{name}]` (inclusiv `DELETE`), `password` | sesiune de administrator + `X-CSRF-Token` pentru modificări |
 
 Parametri pentru statistici: `from`, `to` (ms; implicit ultimele 24 h; maximum 400 de zile), `location`, `device`, `kind`, `incidents=all|active|closed`, `archived=0|1` (include locațiile și echipamentele arhivate; implicit nu), `degraded=0|1` (adaugă perioadele degradate la perioadele de indisponibilitate). Răspunsul conține pentru fiecare locație numărul de căderi (`outages`) și cronologia (`segments`, cel mult 600 de porțiuni), plus lista `outages` (cele mai recente 1000; totalul în `outages_total`; exporturile le conțin pe toate). Aceiași parametri se aplică exporturilor.
 
@@ -299,3 +302,12 @@ Pentru lucrări planificate sau echipamente scoase temporar din funcțiune: Admi
 - Confirmarea cere tastarea exactă a denumirii locației.
 - Operația este ireversibilă; în jurnal rămâne doar intrarea „Locație ștearsă definitiv” (cu denumirea și echipamentele). Datele pot fi recuperate numai prin restaurarea unui backup anterior (secțiunea 5), care înlocuiește toată baza.
 - Pentru a păstra istoricul în statistici, folosiți arhivarea, nu ștergerea.
+
+## 19. Acces web la echipamente
+
+Pentru echipamentele care au o pagină web (router, cameră, controler): Administrare → locația → bifa **Acces web** pe rândul echipamentului → alegeți protocolul (`http` sau `https`) și, dacă este nevoie, portul → Salvează.
+
+- Adresa IP / DNS devine link în detaliile locației și în fereastra de pe hartă și se deschide în tab nou. Dacă schimbați adresa echipamentului, linkul se actualizează singur.
+- Pagina se deschide din calculatorul operatorului, nu prin serverul SisMon, deci calculatorul trebuie să aibă acces în rețea la echipament.
+- Activarea nu influențează monitorizarea.
+- Exportul și importul de locații nu păstrează accesul web.

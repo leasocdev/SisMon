@@ -120,6 +120,28 @@ test('legături: Statistici pentru toți, Editează doar pentru administrator', 
   await expect(page).toHaveURL(new RegExp(`/administrare/locatie/${id}$`));
 });
 
+test('acces web: IP-ul este link în tab nou doar unde este activat', async ({ page, context }) => {
+  await context.route('http://10.0.9.11:8080/**', (r) => r.fulfill({ contentType: 'text/html', body: '<title>Camera</title>' }));
+  const api = await adminApi();
+  const id = await createLocation(api, {
+    name: 'Acces web E2E',
+    devices: [{ name: 'Camera', host: '10.0.9.11', web_scheme: 'http', web_port: 8080 }, { name: 'PC', host: '10.0.9.12' }],
+  });
+  try {
+    await page.goto(`/locatie/${id}`);
+    const dialog = page.getByRole('dialog', { name: 'Acces web E2E' });
+    await expect(dialog.locator('.devs')).toContainText('10.0.9.12');
+    await expect(dialog.getByRole('link', { name: '10.0.9.12' })).toHaveCount(0);
+    const popup = page.waitForEvent('popup');
+    await dialog.getByRole('link', { name: '10.0.9.11' }).click();
+    await expect(await popup).toHaveURL('http://10.0.9.11:8080/');
+    await expect(page).toHaveURL(new RegExp(`/locatie/${id}$`)); // SisMon stays open
+  } finally {
+    await api.send('DELETE', `/api/admin/locations/${id}`);
+    await api.dispose();
+  }
+});
+
 test('echipamentele dezactivate sunt menționate', async ({ page }) => {
   const api = await adminApi();
   const id = await createLocation(api, { name: 'Dezactivat E2E', devices: [{ name: 'R', host: '10.0.9.1' }] });
@@ -129,7 +151,7 @@ test('echipamentele dezactivate sunt menționate', async ({ page }) => {
       name: 'Dezactivat E2E', address: '', notes: '', lat: null, lon: null,
       devices: [
         { name: 'R', host: '10.0.9.1', kind: '', is_primary: true, overrides: {} },
-        { name: 'AP oprit', host: '10.0.9.2', kind: '', is_primary: false, overrides: {}, disabled: true, disabled_until: until },
+        { name: 'AP oprit', host: '10.0.9.2', kind: '', is_primary: false, overrides: {}, disabled: true, disabled_until: until, web_scheme: 'https' },
       ],
     });
     await page.goto(`/locatie/${id}`);
@@ -138,6 +160,7 @@ test('echipamentele dezactivate sunt menționate', async ({ page }) => {
     await expect(box).toContainText('AP oprit');
     await expect(box).toContainText('10.0.9.2');
     await expect(box).toContainText('până la');
+    await expect(box.getByRole('link', { name: '10.0.9.2' })).toHaveAttribute('href', 'https://10.0.9.2');
   } finally {
     await api.send('DELETE', `/api/admin/locations/${id}`);
     await api.dispose();

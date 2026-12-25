@@ -26,11 +26,14 @@ type Device struct {
 	SortOrder  int                `json:"sort_order"`
 	Overrides  settings.Overrides `json:"overrides"`
 	// Disabled devices are kept in the configuration but not monitored.
-	Disabled      bool       `json:"disabled"`
-	DisabledAt    *int64     `json:"disabled_at"`
-	DisabledUntil *int64     `json:"disabled_until"`
-	CreatedAt     time.Time  `json:"-"`
-	ArchivedAt    *time.Time `json:"-"`
+	Disabled      bool   `json:"disabled"`
+	DisabledAt    *int64 `json:"disabled_at"`
+	DisabledUntil *int64 `json:"disabled_until"`
+	// WebScheme ("", "http", "https") and WebPort give the web page address.
+	WebScheme  string     `json:"web_scheme"`
+	WebPort    *int       `json:"web_port"`
+	CreatedAt  time.Time  `json:"-"`
+	ArchivedAt *time.Time `json:"-"`
 }
 
 // Location is a configured location with its devices.
@@ -72,17 +75,18 @@ func intPtr(v sql.NullInt64) *int {
 	return &i
 }
 
-const deviceCols = `id,location_id,rev,name,host,kind,is_primary,sort_order,interval_s,failures,recoveries,created_at,archived_at,disabled_at,disabled_until`
+const deviceCols = `id,location_id,rev,name,host,kind,is_primary,sort_order,interval_s,failures,recoveries,created_at,archived_at,disabled_at,disabled_until,web_scheme,web_port`
 
 func scanDevice(sc interface{ Scan(...any) error }) (Device, error) {
 	var d Device
-	var iv, f, r, arch, dis, until sql.NullInt64
+	var iv, f, r, arch, dis, until, port sql.NullInt64
 	var created int64
-	err := sc.Scan(&d.ID, &d.LocationID, &d.Rev, &d.Name, &d.Host, &d.Kind, &d.Primary, &d.SortOrder, &iv, &f, &r, &created, &arch, &dis, &until)
+	err := sc.Scan(&d.ID, &d.LocationID, &d.Rev, &d.Name, &d.Host, &d.Kind, &d.Primary, &d.SortOrder, &iv, &f, &r, &created, &arch, &dis, &until, &d.WebScheme, &port)
 	d.Overrides = settings.Overrides{IntervalS: intPtr(iv), Failures: intPtr(f), Recoveries: intPtr(r)}
 	d.CreatedAt, d.ArchivedAt = FromMs(created), timePtr(arch)
 	d.DisabledAt, d.DisabledUntil = i64(dis), i64(until)
 	d.Disabled = d.DisabledAt != nil
+	d.WebPort = intPtr(port)
 	return d, err
 }
 
@@ -379,8 +383,8 @@ func (s *Store) saveLocationTx(ctx context.Context, tx *sql.Tx, id *int64, in do
 			}
 		}
 		if d.ID == nil {
-			r, err := tx.ExecContext(ctx, `INSERT INTO devices(location_id,name,host,kind,is_primary,sort_order,interval_s,failures,recoveries,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)`,
-				res.LocationID, d.Name, d.Host, d.Kind, d.Primary, pos, nullInt(o.IntervalS), nullInt(o.Failures), nullInt(o.Recoveries), Ms(now))
+			r, err := tx.ExecContext(ctx, `INSERT INTO devices(location_id,name,host,kind,is_primary,sort_order,interval_s,failures,recoveries,web_scheme,web_port,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+				res.LocationID, d.Name, d.Host, d.Kind, d.Primary, pos, nullInt(o.IntervalS), nullInt(o.Failures), nullInt(o.Recoveries), d.WebScheme, nullInt(d.WebPort), Ms(now))
 			if err != nil {
 				return res, wrap("insert device", err)
 			}
@@ -401,8 +405,8 @@ func (s *Store) saveLocationTx(ctx context.Context, tx *sql.Tx, id *int64, in do
 			continue
 		}
 		did := *d.ID
-		if _, err := tx.ExecContext(ctx, `UPDATE devices SET name=?,host=?,kind=?,is_primary=?,sort_order=?,interval_s=?,failures=?,recoveries=? WHERE id=?`,
-			d.Name, d.Host, d.Kind, d.Primary, pos, nullInt(o.IntervalS), nullInt(o.Failures), nullInt(o.Recoveries), did); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE devices SET name=?,host=?,kind=?,is_primary=?,sort_order=?,interval_s=?,failures=?,recoveries=?,web_scheme=?,web_port=? WHERE id=?`,
+			d.Name, d.Host, d.Kind, d.Primary, pos, nullInt(o.IntervalS), nullInt(o.Failures), nullInt(o.Recoveries), d.WebScheme, nullInt(d.WebPort), did); err != nil {
 			return res, wrap("update device", err)
 		}
 		wasDisabled := old[did].DisabledAt != nil

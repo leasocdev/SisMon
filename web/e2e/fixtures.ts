@@ -49,7 +49,7 @@ export interface TestLocation {
   name: string;
   lat?: number | null;
   lon?: number | null;
-  devices: { name: string; host: string; is_primary?: boolean; kind?: string }[];
+  devices: { name: string; host: string; is_primary?: boolean; kind?: string; web_scheme?: string; web_port?: number }[];
 }
 
 /** Creates a location through the admin API and returns its id. */
@@ -60,7 +60,7 @@ export async function createLocation(api: AdminApi, loc: TestLocation): Promise<
     notes: '',
     lat: loc.lat ?? null,
     lon: loc.lon ?? null,
-    devices: loc.devices.map((d, i) => ({ name: d.name, host: d.host, kind: d.kind ?? '', is_primary: d.is_primary ?? i === 0, overrides: {} })),
+    devices: loc.devices.map((d, i) => ({ name: d.name, host: d.host, kind: d.kind ?? '', is_primary: d.is_primary ?? i === 0, overrides: {}, web_scheme: d.web_scheme ?? '', web_port: d.web_port ?? null })),
   };
   const r = await api.send<{ id: number }>('POST', '/api/admin/locations', body);
   return r.id;

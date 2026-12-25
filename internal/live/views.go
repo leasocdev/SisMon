@@ -9,6 +9,7 @@ type DeviceView struct {
 	LocationID int64       `json:"location_id"`
 	Name       string      `json:"name"`
 	Host       string      `json:"host"`
+	WebURL     string      `json:"web_url"` // "" = no web access
 	Kind       string      `json:"kind"`
 	Primary    bool        `json:"is_primary"`
 	State      state.State `json:"state"`
@@ -41,11 +42,12 @@ type LocationView struct {
 
 // DisabledDeviceView is a temporarily disabled device of a location.
 type DisabledDeviceView struct {
-	ID    int64  `json:"id"`
-	Name  string `json:"name"`
-	Host  string `json:"host"`
-	Since int64  `json:"since"`
-	Until *int64 `json:"until"` // nil: until enabled by hand
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Host   string `json:"host"`
+	WebURL string `json:"web_url"`
+	Since  int64  `json:"since"`
+	Until  *int64 `json:"until"` // nil: until enabled by hand
 }
 
 // Health describes the monitor itself.

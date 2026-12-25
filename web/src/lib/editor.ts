@@ -3,7 +3,7 @@
 import type { AdminLocation, DeviceInput, LocationInput, Overrides } from './types';
 
 export function emptyDevice(primary = false): DeviceInput {
-  return { name: '', host: '', kind: '', is_primary: primary, overrides: {}, disabled: false, disabled_until: null };
+  return { name: '', host: '', kind: '', is_primary: primary, overrides: {}, disabled: false, disabled_until: null, web_scheme: '', web_port: null };
 }
 
 export function emptyLocation(): LocationInput {
@@ -26,6 +26,8 @@ export function toInput(l: AdminLocation): LocationInput {
       overrides: { ...d.overrides },
       disabled: d.disabled,
       disabled_until: d.disabled_until,
+      web_scheme: d.web_scheme,
+      web_port: d.web_port,
     })),
   };
 }
@@ -56,6 +58,8 @@ export function toPayload(x: LocationInput): LocationInput {
         overrides: cleanOverrides(d.overrides),
         disabled: d.disabled,
         disabled_until: d.disabled ? d.disabled_until : null,
+        web_scheme: d.web_scheme,
+        web_port: d.web_scheme ? d.web_port : null,
       };
       if (d.id !== undefined) o.id = d.id;
       return o;

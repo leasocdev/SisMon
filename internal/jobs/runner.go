@@ -11,8 +11,9 @@ import (
 	"sismon/internal/store"
 )
 
-// SamplesRetention is how long raw samples are kept.
-const SamplesRetention = 90 * 24 * time.Hour
+// SamplesRetention is how long raw samples are kept; older periods use the
+// hourly aggregates.
+const SamplesRetention = 14 * 24 * time.Hour
 
 // Runner schedules the background jobs, each on its own goroutine.
 type Runner struct {
@@ -26,6 +27,10 @@ type Runner struct {
 	sessions *auth.Sessions
 	onBackup func(last *int64, msg string)
 	backupFn func(context.Context) (BackupInfo, error)
+
+	// heavy keeps the automatic backup and the maintenance from overlapping:
+	// a reader copying the database would keep the file from shrinking.
+	heavy sync.Mutex
 
 	mu          sync.Mutex
 	lastBackup  string // local date of the last successful automatic backup
@@ -63,7 +68,9 @@ func (r *Runner) tickBackup(ctx context.Context, now time.Time) {
 	if !due {
 		return
 	}
+	r.heavy.Lock()
 	info, err := r.backupFn(ctx)
+	r.heavy.Unlock()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err != nil {
@@ -114,8 +121,15 @@ func (r *Runner) tickMaintenance(ctx context.Context, now time.Time) {
 	if !due {
 		return
 	}
+	r.heavy.Lock()
+	defer r.heavy.Unlock()
 	if _, err := Retention(ctx, r.st, now, SamplesRetention); err != nil {
 		slog.Error("retenție", "err", err)
+	}
+	if done, err := Compact(ctx, r.st); err != nil {
+		slog.Error("compactare", "err", err)
+	} else if done {
+		slog.Info("baza de date a fost compactată")
 	}
 	if err := Optimize(ctx, r.st); err != nil {
 		slog.Error("optimizare", "err", err)

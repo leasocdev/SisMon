@@ -38,6 +38,37 @@ test.describe('Administrare — locații', () => {
     await expect(row.getByLabel('Adresă IP / DNS')).toBeFocused();
   });
 
+  test('acces web: activare, port greșit, salvare', async ({ page }) => {
+    const api = await adminApi();
+    const id = await createLocation(api, { name: 'Web editor E2E', devices: [{ name: 'R', host: '10.0.5.20' }] });
+    try {
+      await login(page);
+      await page.goto(`/administrare/locatie/${id}`);
+      const row = page.locator('.device-row').nth(0);
+      const box = row.getByLabel('Acces web 1', { exact: true });
+      await expect(box).not.toBeChecked();
+      await expect(row.getByLabel('Protocol')).toHaveCount(0);
+      await box.check();
+      await row.getByLabel('Protocol').selectOption('https');
+      const port = row.getByLabel('Port (opțional)');
+      await port.fill('70000');
+      await page.getByRole('button', { name: 'Salvează' }).click();
+      await expect(port).toHaveAttribute('aria-invalid', 'true');
+      await expect(row.locator('.error-text')).toContainText('Portul trebuie să fie între 1 și 65535.');
+      await port.fill('8443');
+      await page.getByRole('button', { name: 'Salvează' }).click();
+      await expect(page.getByRole('status').filter({ hasText: 'Locația a fost salvată.' })).toBeVisible();
+      await page.reload();
+      await expect(row.getByLabel('Protocol')).toHaveValue('https');
+      await expect(row.getByLabel('Port (opțional)')).toHaveValue('8443');
+      await page.goto(`/locatie/${id}`);
+      await expect(page.getByRole('dialog').getByRole('link', { name: '10.0.5.20' })).toHaveAttribute('href', 'https://10.0.5.20:8443');
+    } finally {
+      await api.send('DELETE', `/api/admin/locations/${id}`);
+      await api.dispose();
+    }
+  });
+
   test('fără echipament primar', async ({ page }) => {
     await login(page);
     await page.getByRole('link', { name: 'Adaugă locație' }).click();

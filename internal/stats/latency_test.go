@@ -129,3 +129,48 @@ func TestLatencyPointBudget(t *testing.T) {
 		t.Fatalf("24h should stay raw, bucket %d ms", gap)
 	}
 }
+
+// Raw samples are kept for 14 days: short periods older than that are drawn
+// from the hourly aggregates instead of an empty chart.
+func TestLatencyOldPeriodUsesHourly(t *testing.T) {
+	e := newEnv(t)
+	e.device(1, 1, true, 0)
+	e.device(1, 2, false, 0)
+	const hour = int64(3600)
+	raw := 1000 * hour // raw samples start here, on a whole hour
+	for h := int64(900); h < 1002; h++ {
+		e.exec(`INSERT INTO samples_hourly(device_id,hour_ts,checks,ok_checks,lat_avg,lat_min,lat_max,loss_avg) VALUES(1,?,60,60,5,1,10,0)`, h*hour*1000)
+	}
+	for i := int64(0); i < 120; i++ {
+		e.exec(`INSERT INTO samples(device_id,ts,ok,latency_us,loss_pct) VALUES(1,?,1,7000,0)`, (raw+i*60)*1000)
+	}
+	get := func(dev, from, to int64) []Point {
+		t.Helper()
+		pts, err := Latency(context.Background(), e.st, dev, T(from), T(to))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pts
+	}
+	if pts := get(1, raw-48*hour, raw-24*hour); len(pts) != 24 || *pts[0].Avg != 5 {
+		t.Fatalf("old day: %d points", len(pts))
+	}
+	if pts := get(1, raw-24*hour, raw+2*hour); len(pts) != 26 {
+		t.Fatalf("mixed period: %d points", len(pts))
+	}
+	if pts := get(1, raw, raw+2*hour); len(pts) != 120 || *pts[0].Avg != 7 {
+		t.Fatalf("recent period must stay raw: %d points", len(pts))
+	}
+	// A device added recently has no aggregates before its first sample: raw.
+	for i := int64(0); i < 30; i++ {
+		e.exec(`INSERT INTO samples(device_id,ts,ok,latency_us,loss_pct) VALUES(2,?,1,7000,0)`, (raw+17*60+i*60)*1000)
+	}
+	e.exec(`INSERT INTO samples_hourly(device_id,hour_ts,checks,ok_checks,lat_avg,lat_min,lat_max,loss_avg) VALUES(2,?,30,30,7,7,7,0)`, raw*1000)
+	if pts := get(2, raw-2*hour, raw+hour); len(pts) != 30 {
+		t.Fatalf("new device: %d points", len(pts))
+	}
+	e.exec(`DELETE FROM samples WHERE device_id=1`) // archived long ago
+	if pts := get(1, raw-24*hour, raw); len(pts) != 24 {
+		t.Fatalf("no raw samples left: %d points", len(pts))
+	}
+}

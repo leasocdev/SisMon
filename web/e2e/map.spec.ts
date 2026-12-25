@@ -46,6 +46,22 @@ test.describe('Hartă', () => {
     await expect(marker).not.toHaveAttribute('title');
   });
 
+  test('popup: IP-ul echipamentului căzut este link când are acces web', async ({ page }) => {
+    const api = await adminApi();
+    const id = await createLocation(api, { name: 'Hartă web E2E', lat: 46.51, lon: 29.66, devices: [{ name: 'R', host: '10.0.8.5', web_scheme: 'https' }] });
+    try {
+      await setHost('10.0.8.5', 'timeout');
+      await page.goto('/harta');
+      await page.locator('.nw-marker[data-id="' + id + '"]').click();
+      const link = page.locator('.leaflet-popup').getByRole('link', { name: '10.0.8.5' });
+      await expect(link).toHaveAttribute('href', 'https://10.0.8.5', { timeout: 20_000 });
+      await expect(link).toHaveAttribute('target', '_blank');
+    } finally {
+      await api.send('DELETE', `/api/admin/locations/${id}`);
+      await api.dispose();
+    }
+  });
+
   test('popup cu nume HTML afișat literal', async ({ page }) => {
     const api = await adminApi();
     const name = '<img src=x onerror=window.__xss=1>Ștefan Vodă';

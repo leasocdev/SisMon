@@ -5,8 +5,8 @@ import type { AdminLocation } from './types';
 const loc: AdminLocation = {
   id: 3, name: 'Cahul', address: 'str. 1', notes: '', lat: 45.9, lon: 28.19, sort_order: 0,
   devices: [
-    { id: 7, location_id: 3, rev: 1, name: 'Router', host: '10.0.1.1', kind: 'Router', is_primary: true, sort_order: 0, overrides: {}, disabled: false, disabled_at: null, disabled_until: null },
-    { id: 8, location_id: 3, rev: 1, name: 'AP', host: '10.0.1.2', kind: 'Radiolink', is_primary: false, sort_order: 1, overrides: { failures: 5 }, disabled: true, disabled_at: 1, disabled_until: 9_000 },
+    { id: 7, location_id: 3, rev: 1, name: 'Router', host: '10.0.1.1', kind: 'Router', is_primary: true, sort_order: 0, overrides: {}, disabled: false, disabled_at: null, disabled_until: null, web_scheme: 'https', web_port: 8443 },
+    { id: 8, location_id: 3, rev: 1, name: 'AP', host: '10.0.1.2', kind: 'Radiolink', is_primary: false, sort_order: 1, overrides: { failures: 5 }, disabled: true, disabled_at: 1, disabled_until: 9_000, web_scheme: '', web_port: null },
   ],
 };
 
@@ -59,6 +59,14 @@ describe('editor', () => {
     x.devices[1].disabled = false;
     expect(toPayload(x).devices[1]).toMatchObject({ disabled: false, disabled_until: null });
     expect(isDirty(toInput(loc), x)).toBe(true);
+  });
+  it('accesul web: portul se păstrează doar cât timp este activ', () => {
+    const x = toInput(loc);
+    expect(toPayload(x).devices[0]).toMatchObject({ web_scheme: 'https', web_port: 8443 });
+    x.devices[0].web_scheme = '';
+    expect(toPayload(x).devices[0]).toMatchObject({ web_scheme: '', web_port: null });
+    expect(isDirty(toInput(loc), x)).toBe(true);
+    expect(emptyLocation().devices[0].web_scheme).toBe('');
   });
   it('primariesDisabled', () => {
     expect(primariesDisabled([{ is_primary: true, disabled: true }, { is_primary: false, disabled: false }])).toBe(true);

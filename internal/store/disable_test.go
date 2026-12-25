@@ -145,7 +145,7 @@ func TestMigrateV1KeepsDevices(t *testing.T) {
 	}
 	defer s.Close()
 	devs, err := ListDevices(context.Background(), s.DB, false)
-	if err != nil || len(devs) != 1 || devs[0].Disabled || devs[0].DisabledUntil != nil {
+	if err != nil || len(devs) != 1 || devs[0].Disabled || devs[0].DisabledUntil != nil || devs[0].WebScheme != "" || devs[0].WebPort != nil {
 		t.Fatalf("%+v %v", devs, err)
 	}
 }

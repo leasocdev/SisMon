@@ -155,6 +155,19 @@ func (a *admin) createBackup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, info)
 }
 
+func (a *admin) deleteBackup(w http.ResponseWriter, r *http.Request) {
+	info, warning, err := a.d.Backups.Delete(r.PathValue("name"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := a.d.Store.Audit(r.Context(), a.d.Store.DB, "delete_backup", "backup", 0, info, a.d.Now()); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "warning": warning})
+}
+
 // BackupDownloadTimeout bounds the download of one backup file.
 const BackupDownloadTimeout = 30 * time.Minute
 

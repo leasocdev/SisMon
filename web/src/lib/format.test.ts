@@ -11,6 +11,7 @@ describe('format', () => {
   it('labels', () => {
     expect(auditAction('settings')).toBe('Setări modificate');
     expect(auditAction('save_location')).toBe('Locație salvată');
+    expect(auditAction('delete_backup')).toBe('Backup șters');
     expect(auditAction('necunoscut')).toBe('necunoscut');
     expect(backupKind('auto')).toBe('automat');
     expect(backupKind('pre-migrate')).toBe('înainte de migrare');

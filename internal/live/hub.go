@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"sismon/internal/domain"
 	"sismon/internal/state"
 	"sismon/internal/store"
 )
@@ -95,7 +96,7 @@ func (h *Hub) SetDevice(dv DeviceView) {
 	for i := range l.Devices {
 		if l.Devices[i].ID == dv.ID {
 			if dv.Name == "" { // partial update from the writer keeps configuration fields
-				dv.Name, dv.Host, dv.Kind, dv.Primary = l.Devices[i].Name, l.Devices[i].Host, l.Devices[i].Kind, l.Devices[i].Primary
+				dv.Name, dv.Host, dv.WebURL, dv.Kind, dv.Primary = l.Devices[i].Name, l.Devices[i].Host, l.Devices[i].WebURL, l.Devices[i].Kind, l.Devices[i].Primary
 			}
 			l.Devices[i] = dv
 		}
@@ -240,7 +241,7 @@ func (h *Hub) Load(ctx context.Context, st *store.Store) error {
 		v := LocationView{ID: l.ID, Name: l.Name, Address: l.Address, Notes: l.Notes, Lat: l.Lat, Lon: l.Lon, SortOrder: l.SortOrder, Devices: []DeviceView{}, DisabledDevices: []DisabledDeviceView{}}
 		for _, d := range l.Devices {
 			if d.Disabled { // not monitored until enabled again
-				v.DisabledDevices = append(v.DisabledDevices, DisabledDeviceView{ID: d.ID, Name: d.Name, Host: d.Host, Since: *d.DisabledAt, Until: d.DisabledUntil})
+				v.DisabledDevices = append(v.DisabledDevices, DisabledDeviceView{ID: d.ID, Name: d.Name, Host: d.Host, WebURL: domain.WebURL(d.Host, d.WebScheme, d.WebPort), Since: *d.DisabledAt, Until: d.DisabledUntil})
 				continue
 			}
 			v.Devices = append(v.Devices, DeviceViewFrom(d, stats[d.ID]))
@@ -265,6 +266,7 @@ func DeviceViewFrom(d store.Device, s store.Status) DeviceView {
 		st = state.Unknown
 	}
 	return DeviceView{ID: d.ID, LocationID: d.LocationID, Name: d.Name, Host: d.Host, Kind: d.Kind, Primary: d.Primary,
-		State: st, Pending: s.Pending, Since: s.Since, LastCheck: s.LastCheck, LatencyMs: s.LatencyMs, LossPct: s.LossPct,
+		WebURL: domain.WebURL(d.Host, d.WebScheme, d.WebPort),
+		State:  st, Pending: s.Pending, Since: s.Since, LastCheck: s.LastCheck, LatencyMs: s.LatencyMs, LossPct: s.LossPct,
 		ErrorCode: s.ErrorCode, DNSWarning: s.DNSWarning}
 }

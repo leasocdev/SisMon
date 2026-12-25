@@ -23,6 +23,10 @@ type DeviceInput struct {
 	// re-enables them automatically.
 	Disabled      bool   `json:"disabled"`
 	DisabledUntil *int64 `json:"disabled_until"`
+	// WebScheme turns the host into a link to the device's web page: "" (off),
+	// "http" or "https"; WebPort is optional.
+	WebScheme string `json:"web_scheme"`
+	WebPort   *int   `json:"web_port"`
 }
 
 // LocationInput is a location with its devices as submitted.
@@ -94,6 +98,16 @@ func (in *LocationInput) Normalize(s settings.Settings) error {
 		}
 		if !d.Disabled {
 			d.DisabledUntil = nil
+		}
+		switch d.WebScheme {
+		case "":
+			d.WebPort = nil
+		case "http", "https":
+			if d.WebPort != nil && (*d.WebPort < 1 || *d.WebPort > 65535) {
+				return apperr.Invalid(p+"web_port", "Portul trebuie să fie între 1 și 65535.")
+			}
+		default:
+			return apperr.Invalid(p+"web_scheme", "Protocolul pentru accesul web este „http” sau „https”.")
 		}
 		if err := length(p+"name", "Denumirea echipamentului", d.Name, 1, 120); err != nil {
 			return err

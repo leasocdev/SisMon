@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -214,13 +215,37 @@ func (b *BackupService) Remove(list []BackupInfo) error {
 	return nil
 }
 
+// Delete removes a backup and its copy in the secondary directory. A copy
+// that cannot be removed is reported as a warning.
+func (b *BackupService) Delete(name string) (info BackupInfo, warning string, err error) {
+	if !nameRe.MatchString(name) {
+		return BackupInfo{}, "", apperr.Invalid("name", "Nume de backup invalid.")
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	p := filepath.Join(b.Dir, name)
+	if info, err = describe(p); err != nil {
+		return BackupInfo{}, "", apperr.NotFound("Backup-ul nu există.")
+	}
+	if err := os.Remove(p); err != nil {
+		slog.Error("ștergere backup", "err", err)
+		return BackupInfo{}, "", apperr.Conflict("", "Backup-ul nu poate fi șters acum (poate este în curs de descărcare). Încercați din nou.")
+	}
+	if sec := b.set.Get().BackupSecondaryDir; sec != "" {
+		if err := os.Remove(filepath.Join(sec, name)); err != nil && !os.IsNotExist(err) {
+			warning = "Copia din directorul secundar nu a putut fi ștearsă: " + err.Error()
+		}
+	}
+	return info, warning, nil
+}
+
 // listDir lists backups in dir, newest first.
 func listDir(dir string) ([]BackupInfo, error) {
 	b := &BackupService{Dir: dir}
 	return b.List()
 }
 
-// RotateAll applies the 7/4/12 rotation to the primary and secondary directories.
+// RotateAll applies Rotate to the primary and secondary directories.
 func (b *BackupService) RotateAll(now time.Time) error {
 	dirs := []string{b.Dir}
 	if sec := b.set.Get().BackupSecondaryDir; sec != "" {

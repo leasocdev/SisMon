@@ -7,6 +7,8 @@ export interface DeviceView {
   location_id: number;
   name: string;
   host: string;
+  /** Address of the device's web page; '' = no web access. */
+  web_url: string;
   kind: string;
   is_primary: boolean;
   state: State;
@@ -32,7 +34,7 @@ export interface LocationView {
   since: number;
   devices: DeviceView[];
   /** Temporarily disabled devices: not monitored, not part of the state. */
-  disabled_devices?: { id: number; name: string; host: string; since: number; until: number | null }[];
+  disabled_devices?: { id: number; name: string; host: string; web_url: string; since: number; until: number | null }[];
 }
 
 export interface Health {
@@ -226,6 +228,8 @@ export interface AdminDevice {
   disabled: boolean;
   disabled_at: number | null;
   disabled_until: number | null;
+  web_scheme: WebScheme;
+  web_port: number | null;
 }
 
 export interface AdminLocation {
@@ -239,6 +243,8 @@ export interface AdminLocation {
   devices: AdminDevice[];
 }
 
+export type WebScheme = '' | 'http' | 'https';
+
 export interface DeviceInput {
   id?: number;
   name: string;
@@ -249,6 +255,9 @@ export interface DeviceInput {
   /** Not monitored while true; `disabled_until` (ms) re-enables it automatically. */
   disabled: boolean;
   disabled_until: number | null;
+  /** The IP becomes a link to web_scheme://host[:web_port]; '' = off. */
+  web_scheme: WebScheme;
+  web_port: number | null;
 }
 
 export interface LocationInput {

@@ -323,6 +323,28 @@ func TestBackupDownloadRejectsTraversal(t *testing.T) {
 	}
 }
 
+func TestBackupDelete(t *testing.T) {
+	s := newServer(t)
+	s.setPassword(t)
+	const url = "/api/admin/backups/sismon-x-manual.db"
+	if w := s.do("DELETE", url, nil, nil); w.Code != 401 {
+		t.Fatal("without a session", w.Code)
+	}
+	a := login(t, s)
+	if c, _ := a.do("DELETE", url, nil, false); c != 403 {
+		t.Fatal("without CSRF", c)
+	}
+	if c, b := a.do("DELETE", url, nil, true); c != 200 || !strings.Contains(b, `"warning":"avertisment"`) {
+		t.Fatal(c, b)
+	}
+	if c, _ := a.do("DELETE", "/api/admin/backups/altul.db", nil, true); c != 404 {
+		t.Fatal(c)
+	}
+	if _, b := a.do("GET", "/api/admin/audit", nil, false); !strings.Contains(b, "delete_backup") || !strings.Contains(b, "sismon-x-manual.db") {
+		t.Fatal(b)
+	}
+}
+
 func TestAuditPaginated(t *testing.T) {
 	s := newServer(t)
 	s.setPassword(t)

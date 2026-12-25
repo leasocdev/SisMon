@@ -29,6 +29,7 @@ type Backups interface {
 	List() ([]jobs.BackupInfo, error)
 	Create(ctx context.Context, kind string) (jobs.BackupInfo, error)
 	Open(name string) (io.ReadSeekCloser, jobs.BackupInfo, error)
+	Delete(name string) (info jobs.BackupInfo, warning string, err error)
 }
 
 // Deps are the server's dependencies.

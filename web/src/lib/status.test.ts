@@ -60,7 +60,7 @@ describe('filterLocations', () => {
     ...loc(id, name, state),
     devices: hosts.map((h, i) => ({
       id: id * 10 + i, location_id: id, name: 'Dev' + i, host: h, kind: 'Router', is_primary: i === 0, state, pending: '' as const,
-      since: 0, last_check: null, latency_ms: null, loss_pct: null, error_code: '', dns_warning: false,
+      since: 0, last_check: null, latency_ms: null, loss_pct: null, error_code: '', dns_warning: false, web_url: '',
     })),
   });
   const all = [l(1, 'Chișinău Centru', 'up', ['10.0.0.1']), l(2, 'Cahul', 'down', ['10.0.1.1']), l(3, 'Bălți', 'degraded', ['10.0.2.2'])];

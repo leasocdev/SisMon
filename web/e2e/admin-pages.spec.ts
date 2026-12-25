@@ -45,6 +45,27 @@ test.describe('Administrare — pagini', () => {
     await expect(page.getByText('sismon restore')).toBeVisible();
   });
 
+  test('ștergerea unui backup', async ({ page }) => {
+    await login(page);
+    await page.goto('/administrare/backup');
+    await page.getByRole('button', { name: 'Creează backup acum' }).click();
+    const status = page.getByRole('status').filter({ hasText: 'Backup creat:' });
+    await expect(status).toBeVisible();
+    const name = (await status.innerText()).replace('Backup creat: ', '').trim();
+    const row = page.locator('table.backups tbody tr', { hasText: name });
+    await row.getByRole('button', { name: 'Șterge' }).click();
+    const dlg = page.getByRole('alertdialog');
+    await expect(dlg).toContainText(name);
+    await dlg.getByRole('button', { name: 'Renunță' }).click();
+    await expect(row).toHaveCount(1);
+    await row.getByRole('button', { name: 'Șterge' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Șterge' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Backup șters:' })).toBeVisible();
+    await expect(row).toHaveCount(0);
+    await page.goto('/administrare/audit');
+    await expect(page.locator('table.audit')).toContainText('Backup șters');
+  });
+
   test('jurnal audit', async ({ page }) => {
     await login(page);
     await page.goto('/administrare/setari');

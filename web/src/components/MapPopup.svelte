@@ -6,6 +6,7 @@
   import { STATE_LABEL, stateText } from '../lib/status';
   import { fmtShort, fmtSince, fmtTime } from '../lib/time';
   import { timelines } from '../lib/timelines.svelte';
+  import HostLink from './HostLink.svelte';
   import MiniTimeline from './MiniTimeline.svelte';
 
   let { id, onresize }: { id: number; onresize?: () => void } = $props();
@@ -40,7 +41,7 @@
     </div>
     {#if bad.length}
       <ul>
-        {#each bad as d (d.id)}<li>{d.name} ({d.host}): {STATE_LABEL[d.state]}</li>{/each}
+        {#each bad as d (d.id)}<li>{d.name} (<HostLink host={d.host} url={d.web_url} />): {STATE_LABEL[d.state]}</li>{/each}
       </ul>
     {/if}
     <div class="ptl">

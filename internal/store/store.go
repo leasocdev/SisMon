@@ -14,7 +14,7 @@ import (
 )
 
 // SchemaVersion is the schema version this build understands.
-const SchemaVersion = 2
+const SchemaVersion = 3
 
 var (
 	ErrSchemaTooNew = errors.New("baza de date are o versiune de schemă mai nouă decât această aplicație")

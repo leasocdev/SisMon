@@ -50,6 +50,7 @@ func registerAdmin(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("GET /api/admin/backups", a.guard(a.listBackups))
 	mux.HandleFunc("POST /api/admin/backups", a.guard(a.createBackup))
 	mux.HandleFunc("GET /api/admin/backups/{name}", a.guard(a.downloadBackup))
+	mux.HandleFunc("DELETE /api/admin/backups/{name}", a.guard(a.deleteBackup))
 	mux.HandleFunc("PUT /api/admin/password", a.guard(a.changePassword))
 }
 

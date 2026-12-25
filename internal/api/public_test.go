@@ -50,6 +50,12 @@ func (b *fakeBackups) Open(name string) (io.ReadSeekCloser, jobs.BackupInfo, err
 	}
 	return nil, jobs.BackupInfo{}, apperr.NotFound("Backup inexistent.")
 }
+func (b *fakeBackups) Delete(name string) (jobs.BackupInfo, string, error) {
+	if name != "sismon-x-manual.db" {
+		return jobs.BackupInfo{}, "", apperr.NotFound("Backup inexistent.")
+	}
+	return jobs.BackupInfo{Name: name, Kind: "manual"}, "avertisment", nil
+}
 
 var testRemote = "192.0.2.10:1234"
 

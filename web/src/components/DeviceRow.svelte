@@ -62,6 +62,10 @@
     if (!on) preset(null);
   }
 
+  function setPort(v: string) {
+    device.web_port = v.trim() === '' ? null : Number(v);
+  }
+
   const n = $derived(index + 1);
   const id = (f: string) => `dev-${index}-${f}`;
 
@@ -114,6 +118,10 @@
     <button type="button" onclick={test} disabled={testing || !device.host.trim()}>{testing ? 'Se testează…' : 'Testează acum'}</button>
     {#if result}<span class="test-result" class:t-up={result.ok} class:t-down={!result.ok} role="status">{result.text}</span>{/if}
     <span class="spacer"></span>
+    <label class="web-box">
+      <input type="checkbox" checked={device.web_scheme !== ''} onchange={(e) => (device.web_scheme = e.currentTarget.checked ? 'http' : '')} />
+      Acces web <span class="sr-only">{n}</span>
+    </label>
     <label class="disable-box">
       <input type="checkbox" checked={device.disabled} onchange={(e) => toggleDisabled(e.currentTarget.checked)} />
       Dezactivat <span class="sr-only">{n}</span>
@@ -123,6 +131,24 @@
     <button type="button" onclick={() => onMove(index + 1)} disabled={index === count - 1} aria-label="Mută în jos">↓</button>
     <button type="button" onclick={onRemove} disabled={count === 1} aria-label="Șterge rândul {n}">Șterge</button>
   </div>
+  {#if device.web_scheme}
+    <div class="web-panel" role="group" aria-label="Acces web echipament {n}">
+      <div class="field">
+        <label for={id('ws')}>Protocol</label>
+        <select id={id('ws')} bind:value={device.web_scheme} aria-invalid={!!errors.web_scheme}>
+          <option value="http">http</option>
+          <option value="https">https</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for={id('wp')}>Port (opțional)</label>
+        <input id={id('wp')} type="number" min="1" max="65535" step="1" value={device.web_port ?? ''} placeholder={device.web_scheme === 'https' ? '443' : '80'}
+          oninput={(e) => setPort(e.currentTarget.value)} aria-invalid={!!errors.web_port} />
+      </div>
+      <p class="muted hint">În detaliile locației, adresa devine link și se deschide în tab nou.</p>
+      {#if errors.web_scheme || errors.web_port}<p class="error-text">{errors.web_scheme || errors.web_port}</p>{/if}
+    </div>
+  {/if}
   {#if device.disabled}
     <div class="disabled-panel" role="group" aria-label="Dezactivare echipament {n}">
       <p class="what">Nu se monitorizează și nu apare pe Monitorizare, hartă sau dispecerat. Perioada nu intră în statistici.</p>
@@ -181,8 +207,11 @@
     gap: 4px 10px;
     padding: 10px;
   }
+  .device-row > :not(.handle) {
+    grid-column: 2;
+  }
   .handle {
-    grid-row: span 3;
+    grid-row: 1 / span 2;
     cursor: grab;
     color: var(--muted);
     user-select: none;
@@ -237,6 +266,24 @@
     align-items: center;
     white-space: nowrap;
     font-weight: 600;
+  }
+  .web-box {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    white-space: nowrap;
+  }
+  .web-panel {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: flex-end;
+  }
+  .web-panel .field {
+    margin: 0;
+  }
+  .web-panel input {
+    width: 120px;
   }
   .disabled-panel {
     border-left: 3px solid var(--muted);

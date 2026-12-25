@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import HostLink from '../components/HostLink.svelte';
   import IncidentList from '../components/IncidentList.svelte';
   import LatencyChart from '../components/LatencyChart.svelte';
   import MiniTimeline from '../components/MiniTimeline.svelte';
@@ -219,7 +220,7 @@
           <div class="drow">
             <span class="dev-sym t-{d.state}" aria-hidden="true">{STATE_SYMBOL[d.state]}</span>
             <span class="dn">{#if d.is_primary}<span class="star" title="Echipament primar">★</span>{/if}{d.name}</span>
-            <span class="host">{d.host}</span>
+            <HostLink host={d.host} url={d.web_url} />
             <StatusBadge state={d.state} size="small" />
             {#if d.since > 0}<span class="dsince muted">{fmtSince(d.since, now)}</span>{/if}
             <button type="button" class="lat" aria-pressed={selected === d.id} onclick={() => select(d.id)}>Latență</button>
@@ -244,7 +245,7 @@
         </p>
         <ul>
           {#each loc.disabled_devices as d (d.id)}
-            <li>{d.name} <span class="host">{d.host}</span> — {d.until ? `până la ${fmtDateTime(d.until)}` : 'până la reactivare manuală'}</li>
+            <li>{d.name} <HostLink host={d.host} url={d.web_url} /> — {d.until ? `până la ${fmtDateTime(d.until)}` : 'până la reactivare manuală'}</li>
           {/each}
         </ul>
       </div>
@@ -389,10 +390,6 @@
   .star {
     color: var(--c-degraded);
     margin-right: 3px;
-  }
-  .host {
-    font-family: var(--mono);
-    color: var(--muted);
   }
   .lat {
     margin-left: auto;

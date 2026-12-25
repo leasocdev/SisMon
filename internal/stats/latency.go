@@ -20,14 +20,25 @@ type Point struct {
 const maxPoints = 500
 
 // Latency returns at most ~500 points: raw samples up to 48 h, 15-minute
-// buckets up to 7 days, hourly aggregates beyond.
+// buckets up to 7 days, hourly aggregates beyond and for periods that start
+// before the raw samples still kept.
 func Latency(ctx context.Context, st *store.Store, deviceID int64, from, to time.Time) ([]Point, error) {
 	span := to.Sub(from)
 	a, b := store.Ms(from), store.Ms(to)
+	raw := span <= 7*24*time.Hour
+	if raw {
+		// Aggregated hours in the period that have no raw samples any more.
+		var older bool
+		if err := st.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM samples_hourly WHERE device_id=?1 AND hour_ts>=?2 AND hour_ts<?3
+			AND hour_ts+3600000 <= COALESCE((SELECT MIN(ts) FROM samples WHERE device_id=?1), ?3+3600000))`, deviceID, a, b).Scan(&older); err != nil {
+			return nil, err
+		}
+		raw = !older
+	}
 	var rows *sql.Rows
 	var err error
 	switch {
-	case span <= 7*24*time.Hour:
+	case raw:
 		q := 15 * time.Minute
 		w := max(q, (span/maxPoints+q-1)/q*q)
 		if span <= 48*time.Hour {

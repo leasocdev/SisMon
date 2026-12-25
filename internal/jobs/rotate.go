@@ -1,47 +1,29 @@
 package jobs
 
-import (
-	"fmt"
-	"sort"
-	"time"
-)
+import "time"
 
-// Rotate returns the automatic backups to delete, keeping the newest one for
-// each of the last 7 days, 4 ISO weeks and 12 months. Other kinds are kept.
+// Rotate returns the backups to delete: of each kind made by the application
+// itself (automatic, before a migration, before a restore) only the newest is
+// kept. Manual backups are never returned.
 func Rotate(all []BackupInfo, now time.Time) []BackupInfo {
-	var autos []BackupInfo
-	for _, b := range all {
-		if b.Kind == "auto" {
-			autos = append(autos, b)
+	// A file dated in the future (the clock was wrong once) ranks last, or it
+	// would push out every backup created from now on.
+	limit := now.Add(24 * time.Hour).UnixMilli()
+	newer := func(a, b BackupInfo) bool {
+		if fa, fb := a.Created > limit, b.Created > limit; fa != fb {
+			return fb
 		}
+		return a.Created > b.Created
 	}
-	sort.Slice(autos, func(i, j int) bool { return autos[i].Created > autos[j].Created })
-	keep := map[string]bool{}
-	tiers := []struct {
-		n   int
-		key func(time.Time) string
-	}{
-		{7, func(t time.Time) string { return t.Format("2006-01-02") }},
-		{4, func(t time.Time) string { y, w := t.ISOWeek(); return fmt.Sprintf("%d-W%02d", y, w) }},
-		{12, func(t time.Time) string { return t.Format("2006-01") }},
-	}
-	for _, tier := range tiers {
-		seen := map[string]bool{}
-		for _, b := range autos {
-			k := tier.key(time.UnixMilli(b.Created).In(Zone))
-			if seen[k] {
-				continue
-			}
-			if len(seen) >= tier.n {
-				break
-			}
-			seen[k] = true
-			keep[b.Name] = true
+	best := map[string]BackupInfo{}
+	for _, b := range all {
+		if cur, ok := best[b.Kind]; !ok || newer(b, cur) {
+			best[b.Kind] = b
 		}
 	}
 	var remove []BackupInfo
-	for _, b := range autos {
-		if !keep[b.Name] {
+	for _, b := range all {
+		if b.Kind != "manual" && b.Name != best[b.Kind].Name {
 			remove = append(remove, b)
 		}
 	}
