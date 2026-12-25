@@ -134,11 +134,84 @@ Comanda oprește serviciul dacă rulează, verifică fișierul, salvează baza c
 
 ## 6. Actualizare
 
-1. `sismon stop`
-2. Înlocuiți executabilul.
-3. `sismon start`
+Fișierele fiecărei versiuni se află pe GitHub, la [Releases](https://github.com/leasocdev/SisMon/releases): `sismon-windows-amd64.exe`, `sismon-linux-amd64`, `sismon-linux-arm64`. `sismon.toml` de acolo este doar un model: nu îl copiați peste al vostru.
 
-La prima pornire după actualizare, migrațiile bazei rulează automat, după un backup `…-pre-migrate.db`. Dacă baza este mai nouă decât executabilul, pornirea este refuzată cu mesaj clar.
+### Înainte
+
+- Verificați spațiul liber pe disc: cel puțin de trei ori mărimea bazei (Administrare → Diagnostic), pentru backup-ul de siguranță și compactare.
+- Dacă vreți să păstrați un backup automat mai vechi, copiați-l în afara directorului `DIR/backups/` (vezi secțiunea 5).
+- Păstrați executabilul vechi, sub alt nume, pentru o eventuală revenire.
+
+### Windows
+
+În **PowerShell ca administrator**, în directorul executabilului:
+
+```powershell
+.\sismon.exe stop
+Rename-Item sismon.exe sismon-vechi.exe
+Copy-Item "$HOME\Downloads\sismon-windows-amd64.exe" sismon.exe
+.\sismon.exe start
+.\sismon.exe status
+```
+
+Executabilul nou trebuie să aibă același nume și același loc ca cel vechi: serviciul îl pornește de acolo.
+
+### Linux
+
+```bash
+sudo sismon stop
+sudo cp /usr/local/bin/sismon /usr/local/bin/sismon-vechi
+sudo install -m 0755 sismon-linux-amd64 /usr/local/bin/sismon
+sudo sismon start
+sudo sismon status
+```
+
+### După
+
+- Verificați versiunea în Administrare → Diagnostic.
+- La prima pornire, migrațiile bazei rulează automat, după un backup `…-pre-migrate.db`. Dacă baza este mai nouă decât executabilul, pornirea este refuzată cu mesaj clar.
+
+### Trecerea la 1.8.0
+
+- Măsurătorile detaliate mai vechi de 14 zile se șterg definitiv (rămân agregatele orare), iar baza se compactează: la câteva minute după pornire, dacă este trecut de ora 04:00, altfel în noaptea următoare.
+- Backup-urile automate vechi se șterg după următorul backup automat reușit; rămâne doar ultimul.
+- **Acces web** este oprit la toate echipamentele; se activează din editorul locației (secțiunea 19).
+
+### Revenirea la versiunea veche
+
+Dacă versiunea nouă a migrat baza (există un `…-pre-migrate.db` de la data actualizării), executabilul vechi nu o mai deschide, nici cu `sismon restore`. Baza se înlocuiește manual, cu serviciul oprit. Datele adunate după actualizare se pierd.
+
+1. Opriți serviciul: `sismon stop`.
+2. În directorul de date, mutați `sismon.db` și, dacă există, `sismon.db-wal` și `sismon.db-shm` în alt director. Nu lăsați niciunul pe loc.
+3. Copiați `backups/sismon-…-pre-migrate.db` în directorul de date, cu numele `sismon.db`.
+4. Puneți înapoi executabilul vechi, cu numele inițial.
+5. Porniți serviciul: `sismon start`.
+
+Windows (cu directorul de date implicit; înlocuiți numele backup-ului):
+
+```powershell
+.\sismon.exe stop
+$d = "C:\ProgramData\SisMon"
+New-Item -ItemType Directory "$d\baza-noua"
+Move-Item "$d\sismon.db*" "$d\baza-noua"
+Copy-Item "$d\backups\sismon-AAAALLZZ-HHMMSS-pre-migrate.db" "$d\sismon.db"
+Rename-Item sismon.exe sismon-nou.exe
+Rename-Item sismon-vechi.exe sismon.exe
+.\sismon.exe start
+```
+
+Linux:
+
+```bash
+sudo sismon stop
+sudo install -d -o sismon -g sismon -m 0750 /var/lib/sismon/baza-noua
+sudo sh -c 'mv /var/lib/sismon/sismon.db* /var/lib/sismon/baza-noua/'
+sudo install -o sismon -g sismon -m 0640 /var/lib/sismon/backups/sismon-AAAALLZZ-HHMMSS-pre-migrate.db /var/lib/sismon/sismon.db
+sudo install -m 0755 /usr/local/bin/sismon-vechi /usr/local/bin/sismon
+sudo sismon start
+```
+
+După ce totul funcționează, ștergeți directorul `baza-noua`.
 
 ## 7. Jurnale și diagnostic
 
